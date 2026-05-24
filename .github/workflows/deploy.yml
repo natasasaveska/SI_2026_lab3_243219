@@ -1,0 +1,78 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+      - master
+      - feature
+
+jobs:
+  lint-html:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint HTML
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tidy
+          tidy -errors index.html
+
+  docker-push:
+    runs-on: ubuntu-latest
+
+    needs: lint-html
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Login to DockerHub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Build Docker image
+        run: |
+          docker build -t ${{ secrets.DOCKER_USERNAME }}/si-2026-lab3:${{ github.ref_name }}-latest .
+
+      - name: Push Docker image
+        run: |
+          docker push ${{ secrets.DOCKER_USERNAME }}/si-2026-lab3:${{ github.ref_name }}-latest
+
+  github-pages:
+    if: github.ref_name == 'master'
+    runs-on: ubuntu-latest
+
+    needs: docker-push
+
+    permissions:
+      pages: write
+      id-token: write
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  success:
+    if: github.ref_name == 'master'
+    runs-on: ubuntu-latest
+
+    needs: github-pages
+
+    steps:
+      - name: Success
+        run: echo "Workflow finished successfully"
